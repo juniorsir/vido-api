@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: vido-api
+    runtime: python
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: GITHUB_APP_REPO
+        value: "juniorsir/vido"
+      - key: GITHUB_YTDLP_REPO
+        value: "yt-dlp/yt-dlp"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: vido-api-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: GITHUB_WEBHOOK_SECRET
+        generateValue: true
+      - key: CI_WEBHOOK_TOKEN
+        generateValue: true
+
+databases:
+  - name: vido-api-db
+    databaseName: vido_api
+    user: vido_api
+    plan: free
+    region: singapore

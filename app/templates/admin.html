@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Vido Control — Admin Panel</title>
+  <link rel="stylesheet" href="/static/admin.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">V</div>
+        <div>
+          <h1>Vido Control</h1>
+          <span>{{ db_backend }} · Webhook {{ "Ready" if webhook_secret_set else "Unset" }} · CI Token {{ "Ready" if ci_token_set else "Unset" }}</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <a href="/api/v1/config" target="_blank" class="btn">View JSON</a>
+        <form method="post" action="/admin/logout" style="margin:0;">
+          <button type="submit" class="btn">Sign Out</button>
+        </form>
+      </div>
+    </header>
+
+    {% if notice %}
+      <div class="alert alert-ok">{{ notice }}</div>
+    {% endif %}
+    {% if error %}
+      <div class="alert alert-err">{{ error }}</div>
+    {% endif %}
+
+    <!-- Overview Stats -->
+    <section class="stats">
+      <div class="stat">
+        <div class="label">App Release Cache</div>
+        <div class="value">{{ app_rel.latest_version if app_rel and app_rel.latest_version else "—" }}</div>
+        <div class="sub">{{ app_repo }}</div>
+      </div>
+      <div class="stat">
+        <div class="label">yt-dlp Cache</div>
+        <div class="value">{{ ytdlp_rel.latest_version if ytdlp_rel and ytdlp_rel.latest_version else "—" }}</div>
+        <div class="sub">{{ ytdlp_repo }}</div>
+      </div>
+      <div class="stat">
+        <div class="label">Active Sponsors</div>
+        <div class="value">{{ sponsors | selectattr("is_active") | list | length }}</div>
+        <div class="sub">{{ sponsors | length }} total</div>
+      </div>
+      <div class="stat">
+        <div class="label">Active Socials</div>
+        <div class="value">{{ socials | selectattr("is_active") | list | length }}</div>
+        <div class="sub">{{ socials | length }} total</div>
+      </div>
+    </section>
+
+    <!-- Release Sync -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Cached GitHub Releases</h2>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <form method="post" action="/admin/releases/sync" style="margin:0;">
+            <input type="hidden" name="kind" value="app" />
+            <button type="submit" class="btn btn-sm">Sync App</button>
+          </form>
+          <form method="post" action="/admin/releases/sync" style="margin:0;">
+            <input type="hidden" name="kind" value="ytdlp" />
+            <button type="submit" class="btn btn-sm">Sync yt-dlp</button>
+          </form>
+          <form method="post" action="/admin/releases/sync" style="margin:0;">
+            <input type="hidden" name="kind" value="all" />
+            <button type="submit" class="btn btn-primary btn-sm">Sync Both</button>
+          </form>
+        </div>
+      </div>
+      <p class="muted" style="margin:0 0 10px;">
+        Point GitHub Releases Webhook to <span class="mono">POST /api/v1/webhooks/github</span> so new releases push instantly without your app polling GitHub every time.
+      </p>
+      <div class="grid-2">
+        <div class="item-row">
+          <div class="item-info">
+            <div class="item-title">Vido App <span class="badge">{{ app_rel.sync_source if app_rel else "unsynced" }}</span></div>
+            <div class="item-meta">
+              {% if app_rel %}
+                {{ app_rel.latest_version }} · {{ app_rel.assets | length }} APK(s) · {{ app_rel.synced_at }}
+              {% else %}
+                No release cached yet. Click "Sync App" or publish a GitHub release.
+              {% endif %}
+            </div>
+          </div>
+        </div>
+        <div class="item-row">
+          <div class="item-info">
+            <div class="item-title">yt-dlp Engine <span class="badge">{{ ytdlp_rel.sync_source if ytdlp_rel else "unsynced" }}</span></div>
+            <div class="item-meta">
+              {% if ytdlp_rel %}
+                {{ ytdlp_rel.latest_version }} · {{ ytdlp_rel.synced_at }}
+              {% else %}
+                No yt-dlp release cached yet. Click "Sync yt-dlp".
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Announcement / Broadcast Banner -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Announcement / Broadcast</h2>
+        <span class="badge {{ 'badge-on' if cfg.announcement_enabled else 'badge-off' }}">
+          {{ "LIVE" if cfg.announcement_enabled else "OFF" }}
+        </span>
+      </div>
+      <form method="post" action="/admin/announcement">
+        <div class="grid-3">
+          <div class="field">
+            <label>Announcement ID (change to re-show to users)</label>
+            <input type="text" name="announcement_id" value="{{ cfg.announcement_id }}" />
+          </div>
+          <div class="field">
+            <label>Severity</label>
+            <select name="announcement_severity">
+              <option value="info" {% if cfg.announcement_severity == "info" %}selected{% endif %}>Info</option>
+              <option value="promo" {% if cfg.announcement_severity == "promo" %}selected{% endif %}>Promo</option>
+              <option value="warning" {% if cfg.announcement_severity == "warning" %}selected{% endif %}>Warning</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Title</label>
+            <input type="text" name="announcement_title" value="{{ cfg.announcement_title }}" placeholder="New update live!" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Message</label>
+          <textarea name="announcement_message" placeholder="Write a short message shown inside the app...">{{ cfg.announcement_message }}</textarea>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>CTA Button Label (optional)</label>
+            <input type="text" name="announcement_cta_label" value="{{ cfg.announcement_cta_label }}" placeholder="Learn more" />
+          </div>
+          <div class="field">
+            <label>CTA URL (optional)</label>
+            <input type="url" name="announcement_cta_url" value="{{ cfg.announcement_cta_url }}" placeholder="https://..." />
+          </div>
+        </div>
+        <div style="display:flex; gap:18px; flex-wrap:wrap; margin-bottom:10px;">
+          <label class="check-row"><input type="checkbox" name="announcement_enabled" {% if cfg.announcement_enabled %}checked{% endif %} /> Enable announcement</label>
+          <label class="check-row"><input type="checkbox" name="announcement_dismissible" {% if cfg.announcement_dismissible %}checked{% endif %} /> Dismissible by user</label>
+        </div>
+        <button type="submit" class="btn btn-primary">Save Announcement</button>
+      </form>
+    </section>
+
+    <!-- Sponsors -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Sponsors</h2>
+        <span class="badge {{ 'badge-on' if cfg.sponsor_section_enabled else 'badge-off' }}">
+          {{ "SECTION ON" if cfg.sponsor_section_enabled else "SECTION HIDDEN" }}
+        </span>
+      </div>
+      {% if sponsors %}
+        <div class="item-list">
+          {% for s in sponsors %}
+            <div class="item-row">
+              <div class="item-info">
+                <div class="item-title">
+                  {{ s.name }}
+                  <span class="badge">{{ s.tier }}</span>
+                  <span class="badge {{ 'badge-on' if s.is_active else 'badge-off' }}">{{ "ACTIVE" if s.is_active else "HIDDEN" }}</span>
+                </div>
+                <div class="item-meta">
+                  {{ s.tagline or "No tagline" }}
+                  {% if s.cta_url %} · <a href="{{ s.cta_url }}" target="_blank">{{ s.cta_label }}</a>{% endif %}
+                </div>
+              </div>
+              <div class="item-actions">
+                <form method="post" action="/admin/sponsors/{{ s.id }}/toggle" style="margin:0;">
+                  <button type="submit" class="btn btn-sm">{{ "Hide" if s.is_active else "Show" }}</button>
+                </form>
+                <form method="post" action="/admin/sponsors/{{ s.id }}/delete" style="margin:0;">
+                  <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                </form>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="muted" style="margin-top:0;">No sponsors added yet. Add one below whenever you're ready.</p>
+      {% endif %}
+
+      <form method="post" action="/admin/sponsors" style="border-top:1px solid var(--border); padding-top:14px;">
+        <div class="grid-3">
+          <div class="field">
+            <label>Sponsor Name *</label>
+            <input type="text" name="name" required placeholder="Acme Cloud" />
+          </div>
+          <div class="field">
+            <label>Tier</label>
+            <select name="tier">
+              <option value="partner">Partner</option>
+              <option value="gold">Gold</option>
+              <option value="community">Community</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Sort Order</label>
+            <input type="number" name="sort_order" value="0" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Tagline</label>
+          <input type="text" name="tagline" placeholder="Fast, private hosting for developers." />
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>Logo URL (optional)</label>
+            <input type="url" name="logo_url" placeholder="https://..." />
+          </div>
+          <div class="field">
+            <label>Banner URL (optional)</label>
+            <input type="url" name="banner_url" placeholder="https://..." />
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>CTA Label</label>
+            <input type="text" name="cta_label" value="Learn more" />
+          </div>
+          <div class="field">
+            <label>CTA URL</label>
+            <input type="url" name="cta_url" placeholder="https://..." />
+          </div>
+        </div>
+        <label class="check-row"><input type="checkbox" name="is_active" checked /> Active (visible in app)</label>
+        <button type="submit" class="btn btn-primary">Add Sponsor</button>
+      </form>
+    </section>
+
+    <!-- Social Links -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Social Links</h2>
+        <span class="badge {{ 'badge-on' if cfg.socials_section_enabled else 'badge-off' }}">
+          {{ "SECTION ON" if cfg.socials_section_enabled else "SECTION HIDDEN" }}
+        </span>
+      </div>
+      {% if socials %}
+        <div class="item-list">
+          {% for soc in socials %}
+            <div class="item-row">
+              <div class="item-info">
+                <div class="item-title">
+                  {{ soc.label }}
+                  <span class="badge">{{ soc.platform }}</span>
+                  <span class="badge {{ 'badge-on' if soc.is_active else 'badge-off' }}">{{ "ACTIVE" if soc.is_active else "HIDDEN" }}</span>
+                </div>
+                <div class="item-meta">
+                  {% if soc.handle %}{{ soc.handle }} · {% endif %}<a href="{{ soc.url }}" target="_blank">{{ soc.url }}</a>
+                </div>
+              </div>
+              <div class="item-actions">
+                <form method="post" action="/admin/socials/{{ soc.id }}/toggle" style="margin:0;">
+                  <button type="submit" class="btn btn-sm">{{ "Hide" if soc.is_active else "Show" }}</button>
+                </form>
+                <form method="post" action="/admin/socials/{{ soc.id }}/delete" style="margin:0;">
+                  <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                </form>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="muted" style="margin-top:0;">No social links yet.</p>
+      {% endif %}
+
+      <form method="post" action="/admin/socials" style="border-top:1px solid var(--border); padding-top:14px;">
+        <div class="grid-3">
+          <div class="field">
+            <label>Platform</label>
+            <select name="platform">
+              <option value="github">GitHub</option>
+              <option value="telegram">Telegram</option>
+              <option value="discord">Discord</option>
+              <option value="x">X / Twitter</option>
+              <option value="youtube">YouTube</option>
+              <option value="instagram">Instagram</option>
+              <option value="website">Website</option>
+              <option value="email">Email</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Display Label *</label>
+            <input type="text" name="label" required placeholder="Telegram Channel" />
+          </div>
+          <div class="field">
+            <label>Handle (optional)</label>
+            <input type="text" name="handle" placeholder="@vidoapp" />
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>URL *</label>
+            <input type="url" name="url" required placeholder="https://t.me/..." />
+          </div>
+          <div class="field">
+            <label>Sort Order</label>
+            <input type="number" name="sort_order" value="0" />
+          </div>
+        </div>
+        <label class="check-row"><input type="checkbox" name="is_active" checked /> Active (visible in app)</label>
+        <button type="submit" class="btn btn-primary">Add Social Link</button>
+      </form>
+    </section>
+
+    <!-- Policy, Feature Flags & Extra JSON -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Update Policy, Flags &amp; Extra Config</h2>
+      </div>
+      <form method="post" action="/admin/settings">
+        <div class="grid-2">
+          <div class="field">
+            <label>Minimum Supported App Version (e.g. 1.2.0)</label>
+            <input type="text" name="min_supported_version" value="{{ cfg.min_supported_version }}" placeholder="1.2.0" />
+          </div>
+          <div class="field">
+            <label>Recommended Poll Interval (minutes)</label>
+            <input type="number" name="recommended_poll_interval_minutes" min="15" max="10080" value="{{ cfg.recommended_poll_interval_minutes }}" />
+          </div>
+        </div>
+        <div style="display:flex; gap:18px; flex-wrap:wrap; margin-bottom:10px;">
+          <label class="check-row"><input type="checkbox" name="force_app_update" {% if cfg.force_app_update %}checked{% endif %} /> Force App Update</label>
+          <label class="check-row"><input type="checkbox" name="force_ytdlp_update" {% if cfg.force_ytdlp_update %}checked{% endif %} /> Force yt-dlp Update</label>
+          <label class="check-row"><input type="checkbox" name="sponsor_section_enabled" {% if cfg.sponsor_section_enabled %}checked{% endif %} /> Show Sponsors</label>
+          <label class="check-row"><input type="checkbox" name="socials_section_enabled" {% if cfg.socials_section_enabled %}checked{% endif %} /> Show Socials</label>
+          <label class="check-row"><input type="checkbox" name="maintenance_mode" {% if cfg.maintenance_mode %}checked{% endif %} /> Maintenance Mode</label>
+        </div>
+        <div class="field">
+          <label>Maintenance Message</label>
+          <input type="text" name="maintenance_message" value="{{ cfg.maintenance_message }}" placeholder="Temporarily paused for maintenance." />
+        </div>
+        <div class="field">
+          <label>Extra Custom JSON (for future app features without redeploying)</label>
+          <textarea name="extra_json" class="mono" style="min-height:110px;">{{ cfg.extra_json }}</textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">Save Policy &amp; Flags</button>
+      </form>
+    </section>
+
+    <!-- Live JSON Preview & Recent Events -->
+    <div class="grid-2">
+      <section class="card">
+        <div class="card-head">
+          <h2>Live <span class="mono">/api/v1/config</span> Preview</h2>
+        </div>
+        <pre class="json-box">{{ preview_json }}</pre>
+      </section>
+      <section class="card">
+        <div class="card-head">
+          <h2>Recent Activity</h2>
+        </div>
+        {% if events %}
+          <div class="item-list" style="margin-bottom:0;">
+            {% for e in events %}
+              <div class="item-row" style="padding:9px 12px;">
+                <div class="item-info">
+                  <div class="item-title" style="font-size:13px;">
+                    <span class="badge" style="margin-left:0; margin-right:6px;">{{ e.source }}</span>
+                    {{ e.summary }}
+                  </div>
+                  <div class="item-meta mono">{{ e.created_at }}</div>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="muted">No events recorded yet.</p>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+</body>
+</html>
