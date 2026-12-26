@@ -266,7 +266,8 @@ def get_config(request: Request, response: Response, db: Session = Depends(get_d
         "ETag": etag,
         "Cache-Control": "public, max-age=300",
     }
-    if request.headers.get("if-none-match") == etag:
+    inm = (request.headers.get("if-none-match") or "").strip()
+    if inm and inm.removeprefix("W/").strip() == etag:
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
     return Response(content=body, media_type="application/json", headers=headers)
 
@@ -340,7 +341,13 @@ async def ci_release_webhook(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="kind must be 'app' or 'ytdlp'")
 
     if payload.get("sync_from_github"):
-        row = await sync_latest_from_github(db, kind, source="ci")
+        try:
+            row = await sync_latest_from_github(db, kind, source="ci")
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"GitHub API sync failed: {exc}",
+            ) from exc
         _bump_config(db)
         return {"ok": True, "kind": kind, "tag": row.tag_name}
 
